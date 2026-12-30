@@ -210,7 +210,7 @@ mod tests {
         for no in ["", "\n", "n\n", "no\n", "yess\n", "ok\n", "s\n"] {
             let out = talk(
                 |i, o| {
-                    fix(&ctx, Lang::En, None, i, o).unwrap();
+                    let _ = fix(&ctx, Lang::En, None, i, o).unwrap();
                 },
                 no,
             );
@@ -226,7 +226,7 @@ mod tests {
         let (_d, ctx, env) = setup();
         let out = talk(
             |i, o| {
-                fix(&ctx, Lang::It, None, i, o).unwrap();
+                let _ = fix(&ctx, Lang::It, None, i, o).unwrap();
             },
             "sì\n",
         );
@@ -234,14 +234,14 @@ mod tests {
         assert_eq!(mode(&env), 0o600);
         talk(
             |i, o| {
-                undo(&ctx, Lang::It, None, i, o).unwrap();
+                let _ = undo(&ctx, Lang::It, None, i, o).unwrap();
             },
             "n\n",
         );
         assert_eq!(mode(&env), 0o600);
         let out = talk(
             |i, o| {
-                undo(&ctx, Lang::It, None, i, o).unwrap();
+                let _ = undo(&ctx, Lang::It, None, i, o).unwrap();
             },
             "s\n",
         );
@@ -254,7 +254,7 @@ mod tests {
         let (_d, ctx, env) = setup();
         talk(
             |i, o| {
-                fix(&ctx, Lang::En, Some("nope"), i, o).unwrap();
+                let _ = fix(&ctx, Lang::En, Some("nope"), i, o).unwrap();
             },
             "y\n",
         );
