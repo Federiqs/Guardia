@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key><string>io.github.federiqs.guardia</string>
+	<key>CFBundleName</key><string>Guardia</string>
+	<key>CFBundleDisplayName</key><string>Guardia</string>
+	<key>CFBundleExecutable</key><string>guardia-gui</string>
+	<key>CFBundleIconFile</key><string>guardia</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleShortVersionString</key><string>@VERSION@</string>
+	<key>CFBundleVersion</key><string>@VERSION@</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleLocalizations</key><array><string>en</string><string>it</string></array>
+	<key>LSMinimumSystemVersion</key><string>11.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>MIT License</string>
+	<key>NSDesktopFolderUsageDescription</key><string>To look for .env files open to other accounts. guardia never reads their content.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>To look for .env files open to other accounts. guardia never reads their content.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>To look for .env files open to other accounts. guardia never reads their content.</string>
+</dict>
+</plist>

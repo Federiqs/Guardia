@@ -1,14 +1,23 @@
 [workspace]
 resolver = "2"
-members = ["crates/guardia-core", "crates/guardia-cli"]
+members = ["crates/guardia-core", "crates/guardia-cli", "crates/guardia-gui"]
 
 [workspace.package]
-version = "0.0.1"
+version = "0.1.0"
 edition = "2021"
-license = "UNLICENSED"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/Federiqs/guardia"
+authors = ["guardia contributors"]
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
 
 [profile.release]
 lto = true
 codegen-units = 1
-panic = "abort"
 strip = true

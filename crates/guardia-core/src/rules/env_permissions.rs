@@ -1,85 +1,170 @@
-//! Regola: i file `.env` leggibili da altri utenti.
-//! Non apre i file: guarda solo nome e permessi.
+//! `.env` files that other accounts on this computer could open.
+//! Only names and permissions are looked at; the content is never read.
 
-use crate::{Finding, Severity};
+use crate::finding::{Evidence, Finding, Location, Note, Remedy, Report, RuleId, Severity};
+use crate::Context;
 use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-
-const SKIP_DIRS: &[&str] = &["node_modules", ".git", "target", "Library", ".cache", ".npm"];
+use std::time::{Duration, Instant};
 
 fn is_env_name(name: &str) -> bool {
-    if name.ends_with(".example") || name.ends_with(".template") || name.ends_with(".sample") {
-        return false;
+    let sample = [".example", ".template", ".sample", ".dist"].iter().any(|s| name.ends_with(s));
+    !sample && (name == ".env" || name.starts_with(".env."))
+}
+
+pub(crate) fn is_env_path(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(is_env_name)
+}
+
+/// Folders that hold installed packages, caches or system data.
+const SKIP_ANYWHERE: &[&str] =
+    &["node_modules", ".git", "target", "Library", ".cache", ".npm", ".Trash"];
+/// Media folders directly in the home folder: no `.env` there, and macOS
+/// would ask the user for permission to open them.
+const SKIP_IN_HOME: &[&str] = &["Pictures", "Music", "Movies"];
+const MAX_DEPTH: usize = 8;
+const MAX_ENTRIES: usize = 1_000_000;
+const MAX_TIME: Duration = Duration::from_secs(60);
+
+struct Walk<'a> {
+    ctx: &'a Context,
+    report: &'a mut Report,
+    device: u64,
+    started: Instant,
+    entries: usize,
+    unreadable: usize,
+    truncated: bool,
+}
+
+pub fn run(ctx: &Context, report: &mut Report) {
+    let Ok(root) = fs::symlink_metadata(&ctx.search_root) else {
+        report.note(Note::FoldersUnreadable { count: 1 });
+        return;
+    };
+    let mut walk = Walk {
+        ctx,
+        report,
+        device: root.dev(),
+        started: Instant::now(),
+        entries: 0,
+        unreadable: 0,
+        truncated: false,
+    };
+    walk.dir(&ctx.search_root, 0);
+    let (unreadable, truncated) = (walk.unreadable, walk.truncated);
+    if unreadable > 0 {
+        report.note(Note::FoldersUnreadable { count: unreadable });
     }
-    name == ".env" || name.starts_with(".env.")
+    if truncated {
+        report.note(Note::ScanTruncated);
+    }
 }
 
-pub fn run(root: &Path) -> Vec<Finding> {
-    let mut out = Vec::new();
-    walk(root, 0, &mut out);
-    out
+impl Walk<'_> {
+    fn dir(&mut self, dir: &Path, depth: usize) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            self.unreadable += 1;
+            return;
+        };
+        let mut closed = false;
+        for entry in entries {
+            let Ok(entry) = entry else {
+                self.unreadable += 1;
+                continue;
+            };
+            self.entries += 1;
+            if self.entries > MAX_ENTRIES || self.started.elapsed() > MAX_TIME {
+                self.truncated = true;
+                return;
+            }
+            let path = entry.path();
+            // Does not follow links, so the walk cannot leave the root.
+            let meta = match fs::symlink_metadata(&path) {
+                Ok(m) => m,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(_) => {
+                    // The folder can be listed but not entered: count it once.
+                    self.unreadable += usize::from(!closed);
+                    closed = true;
+                    continue;
+                }
+            };
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if meta.is_dir() {
+                if self.skip(dir, &name, &meta) {
+                    continue;
+                }
+                if depth == MAX_DEPTH {
+                    self.truncated = true;
+                } else {
+                    self.dir(&path, depth + 1);
+                }
+            } else if meta.is_file() && is_env_name(&name) {
+                check(self.ctx, &path, self.report);
+            }
+            if self.truncated && self.entries > MAX_ENTRIES {
+                return;
+            }
+        }
+    }
+
+    fn skip(&self, parent: &Path, name: &str, meta: &fs::Metadata) -> bool {
+        SKIP_ANYWHERE.contains(&name)
+            || (parent == self.ctx.home && SKIP_IN_HOME.contains(&name))
+            || meta.dev() != self.device
+            || is_cloud_placeholder(meta)
+    }
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<Finding>) {
-    if depth > 6 {
+/// Folders kept only in iCloud: listing them would start a download.
+fn is_cloud_placeholder(meta: &fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    const SF_DATALESS: u32 = 0x4000_0000;
+    meta.st_flags() & SF_DATALESS != 0
+}
+
+pub(crate) fn check(ctx: &Context, path: &Path, report: &mut Report) {
+    let access = match crate::rules::access(ctx, path) {
+        Ok(Some((_, a))) => a,
+        Ok(None) => return,
+        Err(_) => {
+            report.note(Note::FilesUnreadable { count: 1 });
+            return;
+        }
+    };
+    // The permissions look closed, but the access list may say otherwise.
+    if access.mode & 0o077 == 0 && access.has_acl {
+        report.note(Note::FilesUnreadable { count: 1 });
+    }
+    // A folder above already keeps other accounts out: nothing to report.
+    if !access.reachable {
         return;
     }
-    let Ok(entries) = fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        // symlink_metadata: non seguiamo i link simbolici (evita uscite dal perimetro).
-        let Ok(meta) = fs::symlink_metadata(&path) else { continue };
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if meta.is_dir() {
-            if !SKIP_DIRS.contains(&name.as_str()) {
-                walk(&path, depth + 1, out);
-            }
-        } else if meta.is_file() && is_env_name(&name) {
-            check(&path, &meta, out);
-        }
-    }
+    // Being readable matters little on a computer with one user. Being
+    // writable by others is worse: they could change what programs load.
+    let severity = if access.mode & 0o022 != 0 { Severity::Medium } else { Severity::Low };
+    report.findings.push(Finding::new(
+        RuleId::EnvPermissions,
+        severity,
+        Location::File { path: path.to_path_buf() },
+        Evidence::Permissions { mode: access.mode, reachable: true, has_acl: access.has_acl },
+        access.action.map_or(Remedy::Manual, |action| Remedy::Fix { action }),
+    ));
 }
 
-#[cfg(unix)]
-fn check(path: &Path, meta: &fs::Metadata, out: &mut Vec<Finding>) {
-    use std::os::unix::fs::PermissionsExt;
-    let mode = meta.permissions().mode() & 0o777;
-    if mode & 0o077 != 0 {
-        out.push(Finding {
-            rule: "env-permissions",
-            severity: Severity::Medium,
-            path: path.to_path_buf(),
-            message: format!("File di ambiente leggibile da altri utenti (permessi {mode:o})"),
-            fix: format!("chmod 600 '{}'", path.display()),
-        });
-    }
-}
-
-#[cfg(not(unix))]
-fn check(_: &Path, _: &fs::Metadata, _: &mut Vec<Finding>) {}
-
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
 
     #[test]
-    fn flags_world_readable_env_only() {
-        let dir = std::env::temp_dir().join(format!("guardia-test-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let bad = dir.join(".env");
-        let good = dir.join(".env.local");
-        let example = dir.join(".env.example");
-        for p in [&bad, &good, &example] {
-            fs::write(p, "X=1").unwrap();
+    fn names() {
+        for yes in [".env", ".env.local", ".env.production"] {
+            assert!(is_env_name(yes), "{yes}");
         }
-        fs::set_permissions(&bad, fs::Permissions::from_mode(0o644)).unwrap();
-        fs::set_permissions(&good, fs::Permissions::from_mode(0o600)).unwrap();
-        fs::set_permissions(&example, fs::Permissions::from_mode(0o644)).unwrap();
-
-        let found = run(&dir);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].path, bad);
-        fs::remove_dir_all(&dir).unwrap();
+        for no in ["env", ".envrc", ".env.example", ".env.local.sample", "x.env", ".environment"] {
+            assert!(!is_env_name(no), "{no}");
+        }
     }
 }

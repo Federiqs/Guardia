@@ -1,0 +1,28 @@
+[package]
+name = "guardia-gui"
+description = "Window for guardia, a security checkup in plain language"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+guardia-core = { path = "../guardia-core" }
+# No "links" feature: the window never opens a browser.
+eframe = { version = "0.38", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "wgpu",
+] }
+
+[dev-dependencies]
+# Already used by egui_kittest; here it writes the icon of the app.
+image = { version = "0.25", default-features = false, features = ["png"] }
+egui_kittest = { version = "0.38", features = ["wgpu", "snapshot"] }
+tempfile = "3"

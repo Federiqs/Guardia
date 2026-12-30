@@ -1,7 +1,26 @@
 [package]
 name = "guardia-cli"
-edition.workspace = true
+description = "Command line for guardia, a security checkup in plain language"
 version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "guardia"
+path = "src/main.rs"
 
 [dependencies]
 guardia-core = { path = "../guardia-core" }
+clap = { version = "4.6", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

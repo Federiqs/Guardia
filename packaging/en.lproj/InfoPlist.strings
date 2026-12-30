@@ -1,0 +1,3 @@
+"NSDesktopFolderUsageDescription" = "To look for .env files open to other accounts. guardia never reads their content.";
+"NSDocumentsFolderUsageDescription" = "To look for .env files open to other accounts. guardia never reads their content.";
+"NSDownloadsFolderUsageDescription" = "To look for .env files open to other accounts. guardia never reads their content.";
